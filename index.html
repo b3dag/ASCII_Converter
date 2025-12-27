@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ASCII Art Renderer</title>
+<style>
+    body { font-family: Arial, sans-serif; }
+    .controls { margin-bottom: 12px; }
+    #output {
+        white-space: pre;
+        font-family: monospace;
+        line-height: 1;
+        font-size: 12px;
+        border: 1px solid #ccc;
+        padding: 6px;
+        overflow: auto;
+        max-height: 80vh;
+    }
+    label { margin-right: 15px; }
+    button { margin-top: 5px; margin-right: 10px; }
+</style>
+</head>
+<body>
+
+<h2>ASCII Art Renderer</h2>
+
+<div class="controls">
+    <input type="file" id="imageInput" accept="image/*"><br><br>
+
+    <label>
+        Width (characters):
+        <input type="number" id="width" value="100" min="20" max="300">
+    </label>
+
+    <label>
+        Font Size:
+        <input type="range" id="fontSize" min="6" max="20" value="12">
+        <span id="fontSizeVal">12</span>
+    </label>
+
+    <label>
+        Dark Level:
+        <input type="range" id="darkLevel" min="0" max="255" value="0">
+        <span id="darkVal">0</span>
+    </label>
+
+    <label>
+        Light Level:
+        <input type="range" id="lightLevel" min="0" max="255" value="255">
+        <span id="lightVal">255</span>
+    </label>
+
+    <label>
+        Gamma:
+        <input type="range" id="gamma" min="1" max="300" value="100">
+        <span id="gammaVal">1.0</span>
+    </label><br>
+
+    <button id="renderBtn">Render</button>
+    <button id="copyBtn">Copy ASCII</button>
+</div>
+
+<pre id="output"></pre>
+
+<script>
+let loadedImage = null;
+let lastPlainText = ""; // Store ASCII for copying
+
+// Dense ASCII ramp (dark → light)
+const ASCII_RAMP = "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/|()1{}[]?-_+~<>i!lI;:,\"^`'. ";
+
+const output = document.getElementById("output");
+const fontSize = document.getElementById("fontSize");
+const fontSizeVal = document.getElementById("fontSizeVal");
+
+fontSize.oninput = () => {
+    output.style.fontSize = fontSize.value + "px";
+    fontSizeVal.textContent = fontSize.value;
+};
+
+const darkSlider = document.getElementById("darkLevel");
+const darkVal = document.getElementById("darkVal");
+darkSlider.oninput = () => { darkVal.textContent = darkSlider.value; };
+
+const lightSlider = document.getElementById("lightLevel");
+const lightVal = document.getElementById("lightVal");
+lightSlider.oninput = () => { lightVal.textContent = lightSlider.value; };
+
+const gammaSlider = document.getElementById("gamma");
+const gammaVal = document.getElementById("gammaVal");
+gammaSlider.oninput = () => {
+    gammaVal.textContent = (gammaSlider.value / 100).toFixed(2);
+};
+
+document.getElementById("imageInput").onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => loadedImage = img;
+    img.src = URL.createObjectURL(file);
+};
+
+// Linear contrast stretch with gamma
+function stretchBrightness(brightness, dark, light, gamma) {
+    brightness = Math.max(dark, Math.min(light, brightness));
+    let scaled = ((brightness - dark) / (light - dark)) * 255;
+    return 255 * Math.pow(scaled / 255, gamma);
+}
+
+// Render ASCII
+document.getElementById("renderBtn").onclick = () => {
+    if (!loadedImage) {
+        alert("Please load an image first.");
+        return;
+    }
+
+    const w = parseInt(document.getElementById("width").value, 10);
+    const darkLevel = parseInt(darkSlider.value, 10);
+    const lightLevel = parseInt(lightSlider.value, 10);
+    const gamma = parseInt(gammaSlider.value, 10) / 100;
+
+    const aspectCorrection = 0.55;
+    const scale = w / loadedImage.width;
+    const h = Math.floor(loadedImage.height * scale * aspectCorrection);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+
+    ctx.drawImage(loadedImage, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+
+    let result = "";
+
+    for (let y=0; y<h; y++) {
+        for (let x=0; x<w; x++) {
+            const i = (y*w + x)*4;
+            const r = data[i], g = data[i+1], b = data[i+2];
+
+            let brightness = 0.2126*r + 0.7152*g + 0.0722*b;
+            brightness = stretchBrightness(brightness, darkLevel, lightLevel, gamma);
+
+            const index = Math.floor((brightness/255)*(ASCII_RAMP.length-1));
+            result += ASCII_RAMP[index];
+        }
+        result += "\n";
+    }
+
+    lastPlainText = result;
+    output.textContent = result;
+};
+
+// Copy ASCII to clipboard
+document.getElementById("copyBtn").onclick = () => {
+    if (!lastPlainText) return alert("No ASCII art to copy!");
+    navigator.clipboard.writeText(lastPlainText).then(() => {
+        alert("ASCII art copied to clipboard!");
+    }).catch(() => {
+        alert("Failed to copy.");
+    });
+};
+</script>
+</body>
+</html>
